@@ -154,7 +154,7 @@
       <div class="grid-3">
         <div class="form-group">
           <label>Eiwit (g) p/st</label>
-          <input type="number" id="eetdrink-eiwit" min="0" value="0">
+          <input type="number" id="eetdrink-eiwit" min="0" step="0.1" inputmode="decimal" value="0">
         </div>
         <div class="form-group">
           <label>Kcal p/st</label>
@@ -194,7 +194,7 @@
       <div class="grid-3">
         <div class="form-group">
           <label>Eiwit (g)</label>
-          <input type="number" id="fav-eiwit" min="0" value="0">
+          <input type="number" id="fav-eiwit" min="0" step="0.1" inputmode="decimal" value="0">
         </div>
         <div class="form-group">
           <label>Kcal</label>
@@ -274,6 +274,16 @@
       <div style="position: relative; width: 100%;"><canvas id="chart-tussentijd"></canvas></div>
     </div>
     <div class="card">
+      <h2 style="margin-bottom: 0.5rem;">Verdeling spoelingen over de dag</h2>
+      <p style="font-size: 13px; color: #666; margin-bottom: 1rem;">Aantal spoelingen per dagdeel. Donkerder = meer.</p>
+      <div class="table-scroll" id="heatmap-spoelingen"></div>
+    </div>
+    <div class="card">
+      <h2 style="margin-bottom: 0.5rem;">Netto uitstroom per dag</h2>
+      <p style="font-size: 13px; color: #666; margin-bottom: 1rem;">Totaal van uitstroom min instroom (ml) per dag.</p>
+      <div style="position: relative; width: 100%;"><canvas id="chart-netto-dag"></canvas></div>
+    </div>
+    <div class="card">
       <h2 style="margin-bottom: 0.5rem;">Eiwitinname per dag</h2>
       <p style="font-size: 13px; color: #666; margin-bottom: 1rem;">Totaal eiwit (g) per dag over de periode.</p>
       <div style="position: relative; width: 100%;"><canvas id="chart-eiwit-dag"></canvas></div>
@@ -285,11 +295,6 @@
         <span style="display:inline-flex; align-items:center; gap:0.4rem;"><span style="width:12px;height:12px;background:#ec4899;border-radius:50%;display:inline-block;"></span>Spoeling</span>
       </p>
       <div class="table-scroll" id="tijdlijn-spoelen"></div>
-    </div>
-    <div class="card">
-      <h2 style="margin-bottom: 0.5rem;">Verdeling spoelingen over de dag</h2>
-      <p style="font-size: 13px; color: #666; margin-bottom: 1rem;">Aantal spoelingen per dagdeel. Donkerder = meer.</p>
-      <div class="table-scroll" id="heatmap-spoelingen"></div>
     </div>
   </div>
 
@@ -309,11 +314,13 @@
       <button onclick="app.loadAnalyse()">Analyseer</button>
     </div>
     <div class="card">
-      <h2 style="margin-bottom: 1rem;">Gemiddelden per dag</h2>
+      <h2 style="margin-bottom: 0.5rem;">Gemiddelden per dag</h2>
+      <p style="font-size: 13px; color: #666; margin-bottom: 1rem;">Dagen zonder invoer tellen niet mee.</p>
       <div class="summary-grid" id="analyse-gemiddelden"></div>
     </div>
     <div class="card">
-      <h2 style="margin-bottom: 1rem;">Spoel-intervallen</h2>
+      <h2 style="margin-bottom: 0.5rem;">Spoel-intervallen</h2>
+      <p style="font-size: 13px; color: #666; margin-bottom: 1rem;">Gemiddelde tussentijd per dag (uu:mm).</p>
       <div class="chart-container"><canvas id="chart-intervallen"></canvas></div>
     </div>
     <div class="card">
@@ -347,6 +354,8 @@ const app = {
   editFavRowIndex: null,
   tussentijdChart: null,
   eiwitDagChart: null,
+  nettoDagChart: null,
+  analyseCharts: [],
   grafiekenGeladen: false,
   init() {
     this.setupTabs();
@@ -374,6 +383,7 @@ const app = {
           else {
             if (this.tussentijdChart) requestAnimationFrame(() => { try { this.tussentijdChart.resize(); } catch (e) {} });
             if (this.eiwitDagChart) requestAnimationFrame(() => { try { this.eiwitDagChart.resize(); } catch (e) {} });
+            if (this.nettoDagChart) requestAnimationFrame(() => { try { this.nettoDagChart.resize(); } catch (e) {} });
           }
         }
         if (tab === 'analyse') this.setupAnalyseDates();
@@ -449,9 +459,9 @@ const app = {
   async addFavoriet() {
     const item = document.getElementById('fav-item').value;
     const categorie = document.getElementById('fav-categorie').value || '';
-    const eiwit_g = parseInt(document.getElementById('fav-eiwit').value) || 0;
-    const kcal = parseInt(document.getElementById('fav-kcal').value) || 0;
-    const vocht_ml = parseInt(document.getElementById('fav-vocht').value) || 0;
+    const eiwit_g = parseFloat(document.getElementById('fav-eiwit').value) || 0;
+    const kcal = parseFloat(document.getElementById('fav-kcal').value) || 0;
+    const vocht_ml = parseFloat(document.getElementById('fav-vocht').value) || 0;
     if (!item) { alert('Vul een naam in'); return; }
     try {
       if (this.editFavRowIndex !== null) {
@@ -500,7 +510,7 @@ const app = {
     tbody.innerHTML = '';
     this.data.favorieten.forEach((fav) => {
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${fav.item}</td><td>${fav.categorie}</td><td>${fav.eiwit_g}</td><td>${fav.kcal}</td><td>${fav.vocht_ml}</td>` + rowActions(`app.editFavoriet(${fav.rowIndex})`, `app.deleteFavoriet(${fav.rowIndex})`);
+      tr.innerHTML = `<td>${fav.item}</td><td>${fav.categorie}</td><td>${this.toonGetal(fav.eiwit_g)}</td><td>${fav.kcal}</td><td>${fav.vocht_ml}</td>` + rowActions(`app.editFavoriet(${fav.rowIndex})`, `app.deleteFavoriet(${fav.rowIndex})`);
       tbody.appendChild(tr);
     });
   },
@@ -551,12 +561,12 @@ const app = {
     const tijdstip = document.getElementById('eetdrink-tijdstip').value;
     let item = this.selectedFood || document.getElementById('eetdrink-item-vrij').value;
     const aantal = parseFloat(document.getElementById('eetdrink-aantal').value) || 1;
-    const eiwitPer = parseInt(document.getElementById('eetdrink-eiwit').value) || 0;
-    const kcalPer = parseInt(document.getElementById('eetdrink-kcal').value) || 0;
-    const vochtPer = parseInt(document.getElementById('eetdrink-vocht').value) || 0;
+    const eiwitPer = parseFloat(document.getElementById('eetdrink-eiwit').value) || 0;
+    const kcalPer = parseFloat(document.getElementById('eetdrink-kcal').value) || 0;
+    const vochtPer = parseFloat(document.getElementById('eetdrink-vocht').value) || 0;
     if (!datum || !tijdstip || !item) { alert('Vul datum, tijdstip en item in'); return; }
-    // Totalen voor dit eetmoment = aantal x waarde per stuk, afgerond op gehele getallen
-    const eiwit_g = Math.round(eiwitPer * aantal);
+    // Totalen voor dit eetmoment = aantal x waarde per stuk; eiwit op 1 decimaal, de rest op gehele getallen
+    const eiwit_g = this.rond1(eiwitPer * aantal);
     const kcal = Math.round(kcalPer * aantal);
     const vocht_ml = Math.round(vochtPer * aantal);
     const aantalLabel = String(aantal).replace('.', ',');
@@ -636,6 +646,29 @@ const app = {
     const day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
   },
+  rond1(n) { return Math.round((n + Number.EPSILON) * 10) / 10; },
+  // Weergave met maximaal 1 decimaal en een komma; '-' als er geen waarde is
+  toonGetal(n) {
+    if (n === null) return '-';
+    return typeof n === 'number' ? String(this.rond1(n)).replace('.', ',') : n;
+  },
+  // Gemiddelde van de dagen met invoer (null = geen invoer)
+  gemiddelde(waarden) {
+    const geldig = waarden.filter(w => w !== null);
+    return geldig.length > 0 ? geldig.reduce((a, b) => a + b, 0) / geldig.length : null;
+  },
+  // Minuten tussen opeenvolgende spoelingen; de eerste telt vanaf de laatste van de vorige dag.
+  // Beide lijsten moeten op tijdstip gesorteerd zijn.
+  berekenTussentijden(datum, spoelen, vorigeSpoelen) {
+    const tussentijden = [];
+    let prev = vorigeSpoelen.length > 0 ? new Date(`${this.datumMinusEen(datum)}T${vorigeSpoelen[vorigeSpoelen.length - 1].tijdstip}`) : null;
+    spoelen.forEach(s => {
+      const curr = new Date(`${datum}T${s.tijdstip}`);
+      if (prev) tussentijden.push(Math.round((curr - prev) / (1000 * 60)));
+      prev = curr;
+    });
+    return tussentijden;
+  },
   minutenNaarTijd(min) {
     const h = Math.floor(min / 60);
     const m = Math.round(min % 60);
@@ -671,7 +704,7 @@ const app = {
         const tr = document.createElement('tr');
         const cat = this.effectieveCategorie(e);
         const catLabel = cat.charAt(0).toUpperCase() + cat.slice(1);
-        tr.innerHTML = `<td>${e.tijdstip}</td><td>${e.item}</td><td>${catLabel}</td><td>${e.eiwit_g}</td><td>${e.kcal}</td><td>${e.vocht_ml}</td>` + rowActions(`app.editEetDrink('${e.id}')`, `app.deleteEetDrink('${e.id}')`);
+        tr.innerHTML = `<td>${e.tijdstip}</td><td>${e.item}</td><td>${catLabel}</td><td>${this.toonGetal(e.eiwit_g)}</td><td>${e.kcal}</td><td>${e.vocht_ml}</td>` + rowActions(`app.editEetDrink('${e.id}')`, `app.deleteEetDrink('${e.id}')`);
         tbody.appendChild(tr);
       });
       this.renderEetDrinkTotals(eetdrink);
@@ -682,7 +715,7 @@ const app = {
     const totalKcal = eetdrink.reduce((sum, e) => sum + (e.kcal || 0), 0);
     const totalVocht = eetdrink.reduce((sum, e) => sum + (e.vocht_ml || 0), 0);
     const grid = document.getElementById('eetdrink-totals');
-    grid.innerHTML = `<div class="summary-card"><div class="summary-label">Totaal eiwit (g)</div><div class="summary-value">${totalEiwit}</div></div><div class="summary-card"><div class="summary-label">Totaal kcal</div><div class="summary-value">${totalKcal}</div></div><div class="summary-card"><div class="summary-label">Totaal vocht (ml)</div><div class="summary-value">${totalVocht}</div></div>`;
+    grid.innerHTML = `<div class="summary-card"><div class="summary-label">Totaal eiwit (g)</div><div class="summary-value">${this.toonGetal(totalEiwit)}</div></div><div class="summary-card"><div class="summary-label">Totaal kcal</div><div class="summary-value">${totalKcal}</div></div><div class="summary-card"><div class="summary-label">Totaal vocht (ml)</div><div class="summary-value">${totalVocht}</div></div>`;
   },
   async deleteEetDrink(id) {
     if (!confirm('Zeker?')) return;
@@ -696,36 +729,45 @@ const app = {
     const tot = document.getElementById('analyse-tot').value;
     if (!van || !tot) { alert('Selecteer datumbereik'); return; }
     const allData = {};
-    for (let datum = van; datum <= tot; datum = this.datumMinDagen(datum, -1)) {
+    // Ook de dag voor 'van', voor de eerste tussentijd
+    for (let datum = this.datumMinusEen(van); datum <= tot; datum = this.datumMinDagen(datum, -1)) {
       try {
         const resp = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'get_data_for_date', datum }) });
         const result = await resp.json();
         allData[datum] = { spoelen: result.spoelen || [], eetdrink: result.eetdrink || [] };
       } catch (e) { console.error('Error loading', datum, e); }
     }
-    this.renderAnalyse(allData);
+    this.renderAnalyse(allData, van);
   },
-  renderAnalyse(allData) {
-    const dates = Object.keys(allData).sort();
+  renderAnalyse(allData, van) {
+    const dates = Object.keys(allData).filter(d => d >= van).sort();
     const stats = {};
     dates.forEach(datum => {
       const { spoelen, eetdrink } = allData[datum];
+      const vorige = allData[this.datumMinusEen(datum)];
+      const tussentijden = this.berekenTussentijden(datum, spoelen, vorige ? vorige.spoelen : []);
+      // null = geen invoer op die dag; telt niet mee in de gemiddelden
+      const perSpoeling = (f) => spoelen.length > 0 ? spoelen.reduce((s, x) => s + f(x), 0) / spoelen.length : null;
+      const dagtotaal = (f) => eetdrink.length > 0 ? eetdrink.reduce((s, x) => s + (f(x) || 0), 0) : null;
       stats[datum] = {
-        spoelen_count: spoelen.length,
-        gem_uitstroom: spoelen.length > 0 ? spoelen.reduce((s, x) => s + x.uitstroom, 0) / spoelen.length : 0,
-        gem_netto: spoelen.length > 0 ? spoelen.reduce((s, x) => s + (x.uitstroom - x.instroom), 0) / spoelen.length : 0,
-        eiwit: eetdrink.reduce((s, x) => s + (x.eiwit_g || 0), 0),
-        kcal: eetdrink.reduce((s, x) => s + (x.kcal || 0), 0),
-        vocht: eetdrink.reduce((s, x) => s + (x.vocht_ml || 0), 0)
+        spoelen_count: spoelen.length > 0 ? spoelen.length : null,
+        gem_uitstroom: perSpoeling(x => x.uitstroom),
+        gem_netto: perSpoeling(x => x.uitstroom - x.instroom),
+        gem_tussentijd: this.gemiddelde(tussentijden),
+        eiwit: dagtotaal(x => x.eiwit_g),
+        kcal: dagtotaal(x => x.kcal),
+        vocht: dagtotaal(x => x.vocht_ml)
       };
     });
+    const gem = (veld) => this.gemiddelde(dates.map(d => stats[d][veld]));
+    const heel = (n) => n === null ? '-' : Math.round(n);
     const avgStats = {
-      spoelen: Math.round(Object.values(stats).reduce((s, x) => s + x.spoelen_count, 0) / dates.length),
-      uitstroom: Math.round(Object.values(stats).reduce((s, x) => s + x.gem_uitstroom, 0) / dates.length),
-      netto: Math.round(Object.values(stats).reduce((s, x) => s + x.gem_netto, 0) / dates.length),
-      eiwit: Math.round(Object.values(stats).reduce((s, x) => s + x.eiwit, 0) / dates.length),
-      kcal: Math.round(Object.values(stats).reduce((s, x) => s + x.kcal, 0) / dates.length),
-      vocht: Math.round(Object.values(stats).reduce((s, x) => s + x.vocht, 0) / dates.length)
+      spoelen: this.toonGetal(gem('spoelen_count')),
+      uitstroom: heel(gem('gem_uitstroom')),
+      netto: heel(gem('gem_netto')),
+      eiwit: this.toonGetal(gem('eiwit')),
+      kcal: heel(gem('kcal')),
+      vocht: heel(gem('vocht'))
     };
     const grid = document.getElementById('analyse-gemiddelden');
     grid.innerHTML = `<div class="summary-card"><div class="summary-label">Spoelmomenten/dag</div><div class="summary-value">${avgStats.spoelen}</div></div><div class="summary-card"><div class="summary-label">Gem. uitstroom</div><div class="summary-value">${avgStats.uitstroom}</div></div><div class="summary-card"><div class="summary-label">Gem. netto</div><div class="summary-value">${avgStats.netto}</div></div><div class="summary-card"><div class="summary-label">Gem. eiwit (g)</div><div class="summary-value">${avgStats.eiwit}</div></div><div class="summary-card"><div class="summary-label">Gem. kcal</div><div class="summary-value">${avgStats.kcal}</div></div><div class="summary-card"><div class="summary-label">Gem. vocht (ml)</div><div class="summary-value">${avgStats.vocht}</div></div>`;
@@ -779,22 +821,7 @@ const app = {
     const maxPerDag = [];
     const minPerDag = [];
     zichtbareDatums.forEach(datum => {
-      const sp = perDag[datum] || [];
-      const vorige = perDag[this.datumMinusEen(datum)] || [];
-      const tussentijden = [];
-      sp.forEach((s, idx) => {
-        let prev = null;
-        if (idx > 0) {
-          prev = { datum: datum, tijdstip: sp[idx - 1].tijdstip };
-        } else if (vorige.length > 0) {
-          prev = { datum: this.datumMinusEen(datum), tijdstip: vorige[vorige.length - 1].tijdstip };
-        }
-        if (prev) {
-          const prevDT = new Date(`${prev.datum}T${prev.tijdstip}`);
-          const currDT = new Date(`${datum}T${s.tijdstip}`);
-          tussentijden.push(Math.round((currDT - prevDT) / (1000 * 60)));
-        }
-      });
+      const tussentijden = this.berekenTussentijden(datum, perDag[datum] || [], perDag[this.datumMinusEen(datum)] || []);
       if (tussentijden.length > 0) {
         gemPerDag.push(Math.round(tussentijden.reduce((a, b) => a + b, 0) / tussentijden.length));
         maxPerDag.push(Math.max(...tussentijden));
@@ -810,11 +837,18 @@ const app = {
     const eiwitPerDag = zichtbareDatums.map(datum => {
       const eet = perDagEet[datum] || [];
       const totaal = eet.reduce((sum, e) => sum + (Number(e.eiwit_g) || 0), 0);
-      return eet.length > 0 ? Math.round(totaal) : null;
+      return eet.length > 0 ? this.rond1(totaal) : null;
+    });
+
+    // Totale netto uitstroom per dag (uitstroom - instroom); null = geen spoelingen
+    const nettoPerDag = zichtbareDatums.map(datum => {
+      const sp = perDag[datum] || [];
+      return sp.length > 0 ? Math.round(sp.reduce((sum, s) => sum + (Number(s.uitstroom) || 0) - (Number(s.instroom) || 0), 0)) : null;
     });
 
     const labels = zichtbareDatums.map(d => { const p = d.split('-'); return `${p[2]}-${p[1]}`; });
     this.renderTussentijdChart(labels, gemPerDag, maxPerDag, minPerDag);
+    this.renderNettoDagChart(labels, nettoPerDag);
     this.renderEiwitDagChart(labels, eiwitPerDag);
     this.renderTijdlijn(zichtbareDatums, perDag, perDagEet);
     this.renderHeatmap(zichtbareDatums, perDag);
@@ -949,6 +983,25 @@ const app = {
     const chart = this.tussentijdChart;
     requestAnimationFrame(() => { try { chart.resize(); } catch (e) {} });
   },
+  renderNettoDagChart(labels, nettoPerDag) {
+    if (this.nettoDagChart) { this.nettoDagChart.destroy(); }
+    this.nettoDagChart = new Chart(document.getElementById('chart-netto-dag'), {
+      type: 'bar',
+      data: { labels, datasets: [{ label: 'Netto uitstroom (ml)', data: nettoPerDag, backgroundColor: '#3b82f6', borderRadius: 4 }] },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        aspectRatio: 3,
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: (ctx) => 'Netto uitstroom: ' + ctx.parsed.y + ' ml' } }
+        },
+        scales: { y: { beginAtZero: true } }
+      }
+    });
+    const chart = this.nettoDagChart;
+    requestAnimationFrame(() => { try { chart.resize(); } catch (e) {} });
+  },
   renderEiwitDagChart(labels, eiwitPerDag) {
     if (this.eiwitDagChart) { this.eiwitDagChart.destroy(); }
     this.eiwitDagChart = new Chart(document.getElementById('chart-eiwit-dag'), {
@@ -961,7 +1014,7 @@ const app = {
         spanGaps: false,
         plugins: {
           legend: { display: false },
-          tooltip: { callbacks: { label: (ctx) => 'Eiwit: ' + ctx.parsed.y + ' g' } }
+          tooltip: { callbacks: { label: (ctx) => 'Eiwit: ' + this.toonGetal(ctx.parsed.y) + ' g' } }
         },
         scales: { y: { beginAtZero: true } }
       }
@@ -971,13 +1024,22 @@ const app = {
   },
   createCharts(dates, stats) {
     const labels = dates;
-    const uitstroom = labels.map(d => Math.round(stats[d].gem_uitstroom));
+    const rond = (n) => n === null ? null : Math.round(n);
+    const uitstroom = labels.map(d => rond(stats[d].gem_uitstroom));
     const vocht = labels.map(d => stats[d].vocht);
-    const netto = labels.map(d => Math.round(stats[d].gem_netto));
+    const tussentijd = labels.map(d => rond(stats[d].gem_tussentijd));
     const options = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } };
-    new Chart(document.getElementById('chart-intervallen'), { type: 'bar', data: { labels, datasets: [{ label: 'Netto uitstroom', data: netto, backgroundColor: '#3b82f6', borderRadius: 4 }] }, options });
-    new Chart(document.getElementById('chart-vocht'), { type: 'bar', data: { labels, datasets: [{ label: 'Vocht (ml)', data: vocht, backgroundColor: '#8b5cf6', borderRadius: 4 }] }, options });
-    new Chart(document.getElementById('chart-uitstroom'), { type: 'line', data: { labels, datasets: [{ label: 'Gem. uitstroom (ml)', data: uitstroom, borderColor: '#ef4444', backgroundColor: 'rgba(239, 68, 68, 0.1)', tension: 0.4, fill: true }] }, options });
+    const tijdOptions = {
+      ...options,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => 'Gem. tussentijd: ' + this.minutenNaarTijd(ctx.parsed.y) } } },
+      scales: { y: { beginAtZero: true, ticks: { callback: (v) => this.minutenNaarTijd(v) } } }
+    };
+    this.analyseCharts.forEach(c => c.destroy());
+    this.analyseCharts = [
+      new Chart(document.getElementById('chart-intervallen'), { type: 'bar', data: { labels, datasets: [{ label: 'Gem. tussentijd', data: tussentijd, backgroundColor: '#3b82f6', borderRadius: 4 }] }, options: tijdOptions }),
+      new Chart(document.getElementById('chart-vocht'), { type: 'bar', data: { labels, datasets: [{ label: 'Vocht (ml)', data: vocht, backgroundColor: '#8b5cf6', borderRadius: 4 }] }, options }),
+      new Chart(document.getElementById('chart-uitstroom'), { type: 'line', data: { labels, datasets: [{ label: 'Gem. uitstroom (ml)', data: uitstroom, borderColor: '#ef4444', backgroundColor: 'rgba(239, 68, 68, 0.1)', tension: 0.4, fill: true }] }, options })
+    ];
   },
   selectedFood: null,
   filterItems() {
