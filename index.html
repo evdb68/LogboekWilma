@@ -342,8 +342,8 @@ const app = {
   data: { favorieten: [], instellingen: {}, spoelen: {}, eetdrink: {} },
   spoelenData: [],
   eetdrinkData: [],
-  editSpoelRowIndex: null,
-  editEetDrinkRowIndex: null,
+  editSpoelId: null,
+  editEetDrinkId: null,
   editFavRowIndex: null,
   tussentijdChart: null,
   eiwitDagChart: null,
@@ -388,9 +388,7 @@ const app = {
     document.getElementById('eetdrink-datum').addEventListener('change', () => this.loadEetDrink());
     document.getElementById('spoelen-datum').addEventListener('change', () => this.loadSpoelen());
     
-    const oneWeekAgo = new Date();
-    oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-    document.getElementById('analyse-van').value = oneWeekAgo.toISOString().split('T')[0];
+    document.getElementById('analyse-van').value = this.datumMinDagen(today, 7);
     document.getElementById('analyse-tot').value = today;
 
     // Grafieken: einddatum = vandaag, begindatum = 14 dagen ervoor
@@ -415,12 +413,21 @@ const app = {
   },
   setupAnalyseDates() {
     const today = this.getToday();
-    const oneWeekAgo = new Date();
-    oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-    document.getElementById('analyse-van').value = oneWeekAgo.toISOString().split('T')[0];
+    document.getElementById('analyse-van').value = this.datumMinDagen(today, 7);
     document.getElementById('analyse-tot').value = today;
   },
-  getToday() { return new Date().toISOString().split('T')[0]; },
+  // Lokale datum; toISOString() is UTC en geeft kort na middernacht de vorige dag
+  getToday() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  },
+  // Aanroep die een fout geeft als de server de actie niet heeft uitgevoerd
+  async api(payload) {
+    const resp = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
+    const result = await resp.json();
+    if (result.status !== 'success') throw new Error(result.message || 'Onbekende fout');
+    return result;
+  },
   showSync(message) {
     const el = document.getElementById('sync-status');
     document.getElementById('sync-text').textContent = message;
@@ -511,31 +518,28 @@ const app = {
     const uitstroom = parseInt(document.getElementById('spoelen-uitstroom').value) || 0;
     if (!datum || !tijdstip || instroom < 0 || uitstroom < 0) { alert('Vul alle velden in'); return; }
     try {
-      if (this.editSpoelRowIndex !== null) {
-        await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'delete_spoel', rowIndex: this.editSpoelRowIndex }) });
-      }
-      const resp = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'add_spoel', datum, tijdstip, instroom, uitstroom }) });
-      const result = await resp.json();
-      if (result.status === 'success') {
-        this.showSync(this.editSpoelRowIndex !== null ? 'Spoel moment gewijzigd' : 'Spoel moment opgeslagen');
-        this.cancelEditSpoel();
-        this.loadSpoelen();
-      }
+      const wijzigen = this.editSpoelId !== null;
+      const moment = { datum, tijdstip, instroom, uitstroom };
+      await this.api(wijzigen ? { action: 'update_spoel', id: this.editSpoelId, ...moment } : { action: 'add_spoel', ...moment });
+      this.showSync(wijzigen ? 'Spoel moment gewijzigd' : 'Spoel moment opgeslagen');
+      this.cancelEditSpoel();
+      this.loadSpoelen();
     } catch (e) { alert('Fout bij opslaan: ' + e); }
   },
-  editSpoel(rowIndex) {
-    const s = this.spoelenData.find(x => x.rowIndex === rowIndex);
+  editSpoel(id) {
+    const s = this.spoelenData.find(x => x.id === id);
     if (!s) return;
+    document.getElementById('spoelen-datum').value = s.datum;
     document.getElementById('spoelen-tijdstip').value = s.tijdstip;
     document.getElementById('spoelen-instroom').value = s.instroom;
     document.getElementById('spoelen-uitstroom').value = s.uitstroom;
-    this.editSpoelRowIndex = rowIndex;
+    this.editSpoelId = id;
     document.getElementById('spoelen-submit').textContent = 'Wijziging opslaan';
     document.getElementById('spoelen-cancel').style.display = '';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   },
   cancelEditSpoel() {
-    this.editSpoelRowIndex = null;
+    this.editSpoelId = null;
     document.getElementById('spoelen-tijdstip').value = '';
     document.getElementById('spoelen-instroom').value = '';
     document.getElementById('spoelen-uitstroom').value = '';
@@ -559,21 +563,18 @@ const app = {
     const itemNaam = aantal !== 1 ? `${aantalLabel}x ${item}` : item;
     const categorie = document.getElementById('eetdrink-categorie').value || 'eten';
     try {
-      if (this.editEetDrinkRowIndex !== null) {
-        await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'delete_eetdrink', rowIndex: this.editEetDrinkRowIndex }) });
-      }
-      const resp = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'add_eetdrink', datum, tijdstip, item: itemNaam, eiwit_g, kcal, vocht_ml, categorie }) });
-      const result = await resp.json();
-      if (result.status === 'success') {
-        this.showSync(this.editEetDrinkRowIndex !== null ? 'Moment gewijzigd' : 'Moment opgeslagen');
-        this.cancelEditEetDrink();
-        this.loadEetDrink();
-      }
+      const wijzigen = this.editEetDrinkId !== null;
+      const moment = { datum, tijdstip, item: itemNaam, eiwit_g, kcal, vocht_ml, categorie };
+      await this.api(wijzigen ? { action: 'update_eetdrink', id: this.editEetDrinkId, ...moment } : { action: 'add_eetdrink', ...moment });
+      this.showSync(wijzigen ? 'Moment gewijzigd' : 'Moment opgeslagen');
+      this.cancelEditEetDrink();
+      this.loadEetDrink();
     } catch (e) { alert('Fout: ' + e); }
   },
-  editEetDrink(rowIndex) {
-    const e = this.eetdrinkData.find(x => x.rowIndex === rowIndex);
+  editEetDrink(id) {
+    const e = this.eetdrinkData.find(x => x.id === id);
     if (!e) return;
+    document.getElementById('eetdrink-datum').value = e.datum;
     document.getElementById('eetdrink-tijdstip').value = e.tijdstip;
     this.selectFood(e.item, e.eiwit_g || 0, e.kcal || 0, e.vocht_ml || 0, e.categorie);
     document.getElementById('eetdrink-aantal').value = 1;
@@ -581,13 +582,13 @@ const app = {
     document.getElementById('eetdrink-kcal').value = e.kcal;
     document.getElementById('eetdrink-vocht').value = e.vocht_ml;
     document.getElementById('eetdrink-categorie').value = this.normaliseerCategorie(e.categorie);
-    this.editEetDrinkRowIndex = rowIndex;
+    this.editEetDrinkId = id;
     document.getElementById('eetdrink-submit').textContent = 'Wijziging opslaan';
     document.getElementById('eetdrink-cancel').style.display = '';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   },
   cancelEditEetDrink() {
-    this.editEetDrinkRowIndex = null;
+    this.editEetDrinkId = null;
     this.clearFood();
     document.getElementById('eetdrink-aantal').value = '1';
     document.getElementById('eetdrink-submit').textContent = 'Moment toevoegen';
@@ -599,6 +600,7 @@ const app = {
       const resp = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'get_spoel_and_previous_day', datum }) });
       const result = await resp.json();
       let spoelen = result.spoelen || [];
+      this.spoelenData = spoelen;
       const vorigeDagLaatste = result.vorigeDagLaatste;
 
       const tbody = document.getElementById('spoelen-list');
@@ -620,7 +622,7 @@ const app = {
           tussentijd = this.minutenNaarTijd(diffMinutes);
         }
         const tr = document.createElement('tr');
-        tr.innerHTML = `<td>${s.tijdstip}</td><td>${s.instroom}</td><td>${s.uitstroom}</td><td>${Math.round(s.netto_uitstroom)}</td><td>${Math.round(s.werkelijke_uitstroom)}</td><td>${tussentijd}</td>` + rowActions(`app.editSpoel(${s.rowIndex})`, `app.deleteSpoel(${s.rowIndex})`);
+        tr.innerHTML = `<td>${s.tijdstip}</td><td>${s.instroom}</td><td>${s.uitstroom}</td><td>${Math.round(s.netto_uitstroom)}</td><td>${Math.round(s.werkelijke_uitstroom)}</td><td>${tussentijd}</td>` + rowActions(`app.editSpoel('${s.id}')`, `app.deleteSpoel('${s.id}')`);
         tbody.appendChild(tr);
       });
       this.renderSpoelenTotals(spoelen, tussentijden);
@@ -648,10 +650,10 @@ const app = {
     const grid = document.getElementById('spoelen-totals');
     grid.innerHTML = `<div class="summary-card"><div class="summary-label">Aantal keren spoelen</div><div class="summary-value">${aantal}</div></div><div class="summary-card"><div class="summary-label">Totale werkelijke uitstroom (ml)</div><div class="summary-value">${Math.round(totaalWerkelijk)}</div></div><div class="summary-card"><div class="summary-label">Gem. werkelijke uitstroom (ml)</div><div class="summary-value">${Math.round(gemWerkelijk)}</div></div><div class="summary-card"><div class="summary-label">Max. tussentijd (uu:mm)</div><div class="summary-value">${this.minutenNaarTijd(maxTussen)}</div></div><div class="summary-card"><div class="summary-label">Gem. tussentijd (uu:mm)</div><div class="summary-value">${this.minutenNaarTijd(gemTussen)}</div></div>`;
   },
-  async deleteSpoel(rowIndex) {
+  async deleteSpoel(id) {
     if (!confirm('Zeker?')) return;
     try {
-      await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'delete_spoel', rowIndex }) });
+      await this.api({ action: 'delete_spoel', id });
       this.loadSpoelen();
     } catch (e) { alert('Fout: ' + e); }
   },
@@ -669,7 +671,7 @@ const app = {
         const tr = document.createElement('tr');
         const cat = this.effectieveCategorie(e);
         const catLabel = cat.charAt(0).toUpperCase() + cat.slice(1);
-        tr.innerHTML = `<td>${e.tijdstip}</td><td>${e.item}</td><td>${catLabel}</td><td>${e.eiwit_g}</td><td>${e.kcal}</td><td>${e.vocht_ml}</td>` + rowActions(`app.editEetDrink(${e.rowIndex})`, `app.deleteEetDrink(${e.rowIndex})`);
+        tr.innerHTML = `<td>${e.tijdstip}</td><td>${e.item}</td><td>${catLabel}</td><td>${e.eiwit_g}</td><td>${e.kcal}</td><td>${e.vocht_ml}</td>` + rowActions(`app.editEetDrink('${e.id}')`, `app.deleteEetDrink('${e.id}')`);
         tbody.appendChild(tr);
       });
       this.renderEetDrinkTotals(eetdrink);
@@ -682,10 +684,10 @@ const app = {
     const grid = document.getElementById('eetdrink-totals');
     grid.innerHTML = `<div class="summary-card"><div class="summary-label">Totaal eiwit (g)</div><div class="summary-value">${totalEiwit}</div></div><div class="summary-card"><div class="summary-label">Totaal kcal</div><div class="summary-value">${totalKcal}</div></div><div class="summary-card"><div class="summary-label">Totaal vocht (ml)</div><div class="summary-value">${totalVocht}</div></div>`;
   },
-  async deleteEetDrink(rowIndex) {
+  async deleteEetDrink(id) {
     if (!confirm('Zeker?')) return;
     try {
-      await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'delete_eetdrink', rowIndex }) });
+      await this.api({ action: 'delete_eetdrink', id });
       this.loadEetDrink();
     } catch (e) { alert('Fout: ' + e); }
   },
@@ -694,16 +696,12 @@ const app = {
     const tot = document.getElementById('analyse-tot').value;
     if (!van || !tot) { alert('Selecteer datumbereik'); return; }
     const allData = {};
-    const currentDate = new Date(van);
-    const endDate = new Date(tot);
-    while (currentDate <= endDate) {
-      const datum = currentDate.toISOString().split('T')[0];
+    for (let datum = van; datum <= tot; datum = this.datumMinDagen(datum, -1)) {
       try {
         const resp = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'get_data_for_date', datum }) });
         const result = await resp.json();
         allData[datum] = { spoelen: result.spoelen || [], eetdrink: result.eetdrink || [] };
       } catch (e) { console.error('Error loading', datum, e); }
-      currentDate.setDate(currentDate.getDate() + 1);
     }
     this.renderAnalyse(allData);
   },
